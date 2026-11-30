@@ -15,14 +15,128 @@ let pdfObjectUrl = '';
 
 let currentFormData = null;
 let previousSnapshot = null;
+let verifiedAccessToken = '';
 
 // Inisialisasi saat halaman dimuat
 document.addEventListener('DOMContentLoaded', () => {
   accessDate = new Date();
   restoreFormDraft();
+  refreshAllCharCounts();
   bindAutoSaveListeners();
   showStep(1);
 });
+
+// --- VERIFIKASI KODE AKSES AWAL ---
+function toggleAccessTokenVisibility() {
+  const input = document.getElementById('accessToken');
+  const btn = document.getElementById('toggleAccessTokenBtn');
+  if (!input || !btn) return;
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = 'Tutup';
+  } else {
+    input.type = 'password';
+    btn.textContent = 'Lihat';
+  }
+}
+
+function setVerifyLoading(isLoading) {
+  const btn = document.getElementById('btnVerifyAccess');
+  const spinner = document.getElementById('verifySpinner');
+  const text = document.getElementById('verifyBtnText');
+  const input = document.getElementById('accessToken');
+  if (!btn) return;
+  btn.disabled = isLoading;
+  if (input) input.disabled = isLoading;
+  if (isLoading) {
+    if (spinner) spinner.classList.remove('hidden');
+    if (text) text.textContent = 'Memverifikasi Kode Akses...';
+  } else {
+    if (spinner) spinner.classList.add('hidden');
+    if (text) text.textContent = 'Masuk ke Formulir →';
+  }
+}
+
+function lockBackToAccessGate(msg) {
+  verifiedAccessToken = '';
+  const gate = document.getElementById('accessGateView');
+  const form = document.getElementById('cvForm');
+  const preview = document.getElementById('previewView');
+  const success = document.getElementById('successView');
+  const tokenInput = document.getElementById('accessToken');
+
+  if (form) form.classList.add('hidden');
+  if (preview) preview.classList.add('hidden');
+  if (success) success.classList.add('hidden');
+  if (gate) gate.classList.remove('hidden');
+  if (tokenInput) {
+    tokenInput.value = '';
+    tokenInput.disabled = false;
+  }
+  if (msg) {
+    showError(msg);
+  }
+}
+
+async function verifyAccessCode(e) {
+  if (e) e.preventDefault();
+  hideError();
+
+  const tokenInput = document.getElementById('accessToken');
+  const code = tokenInput ? tokenInput.value.trim() : '';
+  if (!code) {
+    showError('Silakan masukkan kode akses LPK / SO terlebih dahulu.');
+    return;
+  }
+
+  if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL === 'GANTI_DENGAN_URL_EXEC_ANDA') {
+    showError('URL Web App Google Apps Script (GAS_WEBAPP_URL) belum dikonfigurasi.');
+    return;
+  }
+
+  setVerifyLoading(true);
+  try {
+    const response = await fetch(GAS_WEBAPP_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify({
+        action: 'verifyToken',
+        accessToken: code
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: Gagal menghubungi server verifikasi.`);
+    }
+
+    const rawText = await response.text();
+    let res;
+    try {
+      res = JSON.parse(rawText);
+    } catch (parseErr) {
+      throw new Error('Respons server tidak valid. Pastikan Web App GAS sudah di-deploy dengan akses "Anyone".');
+    }
+
+    if (!res || res.success !== true || res.verified !== true) {
+      verifiedAccessToken = '';
+      if (tokenInput) tokenInput.value = '';
+      throw new Error((res && res.message) ? res.message : 'Kode akses LPK/SO salah atau tidak valid.');
+    }
+
+    verifiedAccessToken = code;
+    document.getElementById('accessGateView').classList.add('hidden');
+    document.getElementById('cvForm').classList.remove('hidden');
+    showStep(currentStep || 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  } catch (err) {
+    verifiedAccessToken = '';
+    showError(err && err.message ? err.message : 'Verifikasi kode akses gagal. Silakan coba lagi.');
+  } finally {
+    setVerifyLoading(false);
+  }
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
@@ -99,7 +213,48 @@ function validateStep(step) {
     }
   }
 
+  if (step === 2) {
+    const kelebihanVal = document.getElementById('kelebihan').value.trim();
+    const kekuranganVal = document.getElementById('kekurangan').value.trim();
+    const motivasiVal = document.getElementById('motivasi').value.trim();
+
+    if (kelebihanVal.length > 100) {
+      showError('Kelebihan (長所) maksimal 100 karakter.');
+      return false;
+    }
+    if (kekuranganVal.length > 100) {
+      showError('Kekurangan (短所) maksimal 100 karakter.');
+      return false;
+    }
+    if (motivasiVal.length > 200) {
+      showError('Motivasi Magang ke Jepang (志望動機) maksimal 200 karakter.');
+      return false;
+    }
+  }
+
   return true;
+}
+
+function updateCharCount(inputId, counterId, maxLen) {
+  const input = document.getElementById(inputId);
+  const counter = document.getElementById(counterId);
+  if (!input || !counter) return;
+  const len = input.value.length;
+  counter.textContent = `${len} / ${maxLen} karakter`;
+  counter.classList.remove('text-slate-500', 'text-amber-600', 'text-red-600');
+  if (len >= maxLen) {
+    counter.classList.add('text-red-600');
+  } else if (len >= Math.floor(maxLen * 0.85)) {
+    counter.classList.add('text-amber-600');
+  } else {
+    counter.classList.add('text-slate-500');
+  }
+}
+
+function refreshAllCharCounts() {
+  updateCharCount('kelebihan', 'kelebihanCount', 100);
+  updateCharCount('kekurangan', 'kekuranganCount', 100);
+  updateCharCount('motivasi', 'motivasiCount', 200);
 }
 
 function nextStep(fromStep) {
@@ -496,7 +651,7 @@ function collectFormData() {
   const alamatLengkap = kodePosRaw ? `${alamatRaw}, Kode Pos ${kodePosRaw}` : alamatRaw;
 
   return {
-    accessToken: document.getElementById('accessToken').value.trim(),
+    accessToken: verifiedAccessToken || document.getElementById('accessToken').value.trim(),
     tglBuatTahun: accessDate.getFullYear(),
     tglBuatBulan: accessDate.getMonth() + 1,
     tglBuatTanggal: accessDate.getDate(),
@@ -879,6 +1034,11 @@ async function confirmSendCV() {
   hideError();
   if (!currentFormData) return;
 
+  if (!verifiedAccessToken) {
+    lockBackToAccessGate('Sesi kode akses belum terverifikasi. Silakan masukkan kode akses LPK / SO terlebih dahulu.');
+    return;
+  }
+
   if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL === 'GANTI_DENGAN_URL_EXEC_ANDA') {
     showError('URL Web App Google Apps Script (GAS_WEBAPP_URL) belum dikonfigurasi.');
     return;
@@ -886,6 +1046,7 @@ async function confirmSendCV() {
 
   setLoading(true);
   try {
+    currentFormData.accessToken = verifiedAccessToken;
     const response = await fetch(GAS_WEBAPP_URL, {
       method: 'POST',
       headers: {
@@ -907,7 +1068,12 @@ async function confirmSendCV() {
     }
 
     if (!res || !res.success) {
-      throw new Error((res && res.message) ? res.message : 'Gagal mengirim data. Silakan coba lagi.');
+      const msg = (res && res.message) ? res.message : 'Gagal mengirim data. Silakan coba lagi.';
+      if (/kode akses/i.test(msg)) {
+        lockBackToAccessGate(msg);
+        return;
+      }
+      throw new Error(msg);
     }
 
     clearFormDraft();
@@ -1181,6 +1347,7 @@ function restoreFormDraft() {
 
   resetConditionalGroups();
   updateUsia();
+  refreshAllCharCounts();
 }
 
 function resetFormPage() {
@@ -1204,10 +1371,17 @@ function resetFormPage() {
   document.getElementById('photoPreviewImg').classList.add('hidden');
   document.getElementById('photoPlaceholder').classList.remove('hidden');
   document.getElementById('usiaPreview').value = '-';
+  refreshAllCharCounts();
   clearFormDraft();
   document.getElementById('successView').classList.add('hidden');
   document.getElementById('previewView').classList.add('hidden');
-  document.getElementById('cvForm').classList.remove('hidden');
-  showStep(1);
+  if (verifiedAccessToken) {
+    document.getElementById('accessGateView').classList.add('hidden');
+    document.getElementById('cvForm').classList.remove('hidden');
+    showStep(1);
+  } else {
+    document.getElementById('cvForm').classList.add('hidden');
+    document.getElementById('accessGateView').classList.remove('hidden');
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }

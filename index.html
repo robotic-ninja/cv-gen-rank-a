@@ -164,8 +164,50 @@
       </div>
     </div>
 
+    <!-- VERIFIKASI KODE AKSES AWAL (Sebelum bisa mengisi data pribadi) -->
+    <div id="accessGateView" class="max-w-lg mx-auto my-6 sm:my-10">
+      <form id="accessGateForm" class="section-card p-5 sm:p-7 space-y-4" onsubmit="verifyAccessCode(event)">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-xl bg-[#e6f5fc] border border-[#9ed5f0] text-[#0094d9] flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-base sm:text-lg font-extrabold text-[#201e1e]">Verifikasi Kode Akses</h2>
+            <p class="text-xs text-slate-500">Masukkan kode akses sebelum mengisi data pribadi CV.</p>
+          </div>
+        </div>
+
+        <div class="p-4 sub-card">
+          <label for="accessToken" class="form-label">Kode Akses LPK / SO *</label>
+          <div class="relative">
+            <input type="password" id="accessToken" class="form-input pr-20" autocomplete="off"
+              placeholder="Masukkan kode akses yang diberikan oleh tim LPK / SO" required />
+            <button type="button" id="toggleAccessTokenBtn" onclick="toggleAccessTokenVisibility()"
+              class="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold text-[#0077b3] hover:text-[#005f8f] px-2.5 py-1 rounded-md bg-[#e6f5fc] border border-[#9ed5f0] cursor-pointer">
+              Lihat
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-500 mt-1.5 leading-relaxed">
+            Kode akses diperlukan untuk verifikasi pengiriman data CV ke server.
+          </p>
+        </div>
+
+        <button type="submit" id="btnVerifyAccess" class="btn-primary w-full">
+          <svg id="verifySpinner" class="hidden animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg"
+            fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span id="verifyBtnText">Masuk ke Formulir →</span>
+        </button>
+      </form>
+    </div>
+
     <!-- FORMULIR UTAMA (PER SECTION) -->
-    <form id="cvForm" class="space-y-4 sm:space-y-5" onsubmit="handleSubmit(event)">
+    <form id="cvForm" class="hidden space-y-4 sm:space-y-5" onsubmit="handleSubmit(event)">
 
       <!-- Indikator Progres Section -->
       <div class="section-card p-3.5 sm:p-4">
@@ -194,16 +236,6 @@
             <span class="section-num">1</span>
             <span>Data Pribadi <span class="font-medium text-slate-500 text-sm">(個人情報)</span></span>
           </h2>
-        </div>
-
-        <!-- Kode Akses LPK / SO -->
-        <div class="mb-4 p-3.5 sub-card">
-          <label for="accessToken" class="form-label">Kode Akses LPK / SO *</label>
-          <input type="password" id="accessToken" class="form-input" autocomplete="off"
-            placeholder="Masukkan kode akses yang diberikan oleh tim LPK / SO" required />
-          <p class="text-[11px] text-slate-500 mt-1.5">
-            Kode akses diperlukan untuk verifikasi pengiriman data CV ke server.
-          </p>
         </div>
 
         <!-- Upload Pas Foto -->
@@ -389,10 +421,15 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label class="form-label">Kelebihan (長所) *</label>
-            <textarea id="kelebihan" rows="3" class="form-input"
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="kelebihan" class="form-label mb-0">Kelebihan (長所) *</label>
+              <span id="kelebihanCount" class="text-[11px] font-semibold text-slate-500">0 / 100 karakter</span>
+            </div>
+            <textarea id="kelebihan" rows="3" maxlength="100" class="form-input"
+              oninput="updateCharCount('kelebihan', 'kelebihanCount', 100)"
               placeholder="Contoh: 細かい確認が得意で、いつも15分前に出勤します。(atau bahasa Indonesia jika belum bisa)" required></textarea>
             <div class="tooltip-note">
+              <strong>Aturan Pengisian:</strong> Maksimal <strong>100 karakter</strong> agar teks muat rapi pada template CV.<br />
               <strong>Penting:</strong> Usahakan mengisi menggunakan <strong>Bahasa Jepang</strong> (jika belum bisa,
               boleh menggunakan Bahasa Indonesia).<br />
               <strong>Tips Wawancara Jepang:</strong> Hindari jawaban terlalu umum seperti sekadar <em>"pekerja
@@ -400,10 +437,15 @@
             </div>
           </div>
           <div>
-            <label class="form-label">Kekurangan (短所) *</label>
-            <textarea id="kekurangan" rows="3" class="form-input"
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <label for="kekurangan" class="form-label mb-0">Kekurangan (短所) *</label>
+              <span id="kekuranganCount" class="text-[11px] font-semibold text-slate-500">0 / 100 karakter</span>
+            </div>
+            <textarea id="kekurangan" rows="3" maxlength="100" class="form-input"
+              oninput="updateCharCount('kekurangan', 'kekuranganCount', 100)"
               placeholder="Contoh: 慎重すぎて決断に時間がかかることがありますが、優先順位をつけるようにしています。(atau bahasa Indonesia)" required></textarea>
             <div class="tooltip-note">
+              <strong>Aturan Pengisian:</strong> Maksimal <strong>100 karakter</strong> agar teks muat rapi pada template CV.<br />
               <strong>Penting:</strong> Usahakan mengisi menggunakan <strong>Bahasa Jepang</strong> (jika belum bisa,
               boleh menggunakan Bahasa Indonesia).<br />
               <strong>Tips Wawancara Jepang:</strong> Jangan menulis kekurangan fatal (misal: <em>pemalas, emosian,
@@ -423,10 +465,15 @@
         </div>
 
         <div>
-          <label class="form-label">Motivasi Magang ke Jepang (志望動機) *</label>
-          <textarea id="motivasi" rows="3" class="form-input"
+          <div class="flex items-center justify-between gap-2 mb-1">
+            <label for="motivasi" class="form-label mb-0">Motivasi Magang ke Jepang (志望動機) *</label>
+            <span id="motivasiCount" class="text-[11px] font-semibold text-slate-500">0 / 200 karakter</span>
+          </div>
+          <textarea id="motivasi" rows="3" maxlength="200" class="form-input"
+            oninput="updateCharCount('motivasi', 'motivasiCount', 200)"
             placeholder="Contoh: 日本の製造業で技術と5Sを学び、帰国後は家族を助けて修理工場を開きたいです。(atau bahasa Indonesia)" required></textarea>
           <div class="tooltip-note">
+            <strong>Aturan Pengisian:</strong> Maksimal <strong>200 karakter</strong> agar teks muat rapi pada template CV.<br />
             <strong>Penting:</strong> Usahakan mengisi menggunakan <strong>Bahasa Jepang</strong> (jika belum bisa,
             boleh menggunakan Bahasa Indonesia).<br />
             <strong>Tips Wawancara Jepang:</strong> Jangan hanya menulis <em>"ingin cari uang"</em>. Gabungkan alasan
