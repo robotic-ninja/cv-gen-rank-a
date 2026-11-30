@@ -3,8 +3,10 @@ const GAS_WEBAPP_URL = 'https://script.google.com/macros/s/AKfycbyzgyJvZIQbU8iSH
 
 // State utama aplikasi
 const TOTAL_STEPS = 7;
+const DRAFT_STORAGE_KEY = 'cv_rank_a_draft_v1';
 let currentStep = 1;
 let accessDate = new Date();
+let draftSaveTimer = null;
 
 let photoBase64 = '';
 let photoMimeType = '';
@@ -17,11 +19,8 @@ let previousSnapshot = null;
 // Inisialisasi saat halaman dimuat
 document.addEventListener('DOMContentLoaded', () => {
   accessDate = new Date();
-  addLpkRow();
-  updateAddButton('pendidikanContainer', 'btnAddPendidikan', 5, '.pend-row');
-  addLisensiRow();
-  addPekerjaanRow();
-  addKeluargaRow();
+  restoreFormDraft();
+  bindAutoSaveListeners();
   showStep(1);
 });
 
@@ -88,6 +87,18 @@ function validateStep(step) {
       return false;
     }
   }
+
+  if (step === 1) {
+    const y = document.getElementById('tglLahirTahun').value.trim();
+    const m = document.getElementById('tglLahirBulan').value.trim();
+    const d = document.getElementById('tglLahirTanggal').value.trim();
+    if (!isValidCalendarDate(y, m, d)) {
+      showError('Tanggal lahir tidak valid secara kalender (contoh: 31 Februari tidak ada). Periksa kembali Tahun, Bulan, dan Tanggal lahir.');
+      document.getElementById('tglLahirTanggal').focus();
+      return false;
+    }
+  }
+
   return true;
 }
 
@@ -118,7 +129,7 @@ function jumpToStep(targetStep) {
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
-// Preview, Validasi, & Auto-Resize Pas Foto (Maks 600px)
+// Preview, Validasi, & Auto Center-Crop Pas Foto Rasio 3:4 (450x600 px)
 function handlePhotoChange(input) {
   const errEl = document.getElementById('photoError');
   errEl.classList.add('hidden');
@@ -137,29 +148,31 @@ function handlePhotoChange(input) {
   reader.onload = (e) => {
     const img = new Image();
     img.onload = () => {
-      const MAX_DIM = 600;
-      let width = img.width;
-      let height = img.height;
+      const TARGET_W = 450;
+      const TARGET_H = 600;
+      const targetRatio = TARGET_W / TARGET_H; // 3:4
+      const srcRatio = img.width / img.height;
 
-      if (width > height) {
-        if (width > MAX_DIM) {
-          height = Math.round((height * MAX_DIM) / width);
-          width = MAX_DIM;
-        }
-      } else {
-        if (height > MAX_DIM) {
-          width = Math.round((width * MAX_DIM) / height);
-          height = MAX_DIM;
-        }
+      let sx = 0;
+      let sy = 0;
+      let sWidth = img.width;
+      let sHeight = img.height;
+
+      if (srcRatio > targetRatio) {
+        sWidth = img.height * targetRatio;
+        sx = (img.width - sWidth) / 2;
+      } else if (srcRatio < targetRatio) {
+        sHeight = img.width / targetRatio;
+        sy = (img.height - sHeight) / 2;
       }
 
       const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
+      canvas.width = TARGET_W;
+      canvas.height = TARGET_H;
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
-      ctx.drawImage(img, 0, 0, width, height);
+      ctx.fillRect(0, 0, TARGET_W, TARGET_H);
+      ctx.drawImage(img, sx, sy, sWidth, sHeight, 0, 0, TARGET_W, TARGET_H);
 
       const resizedDataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
@@ -176,16 +189,47 @@ function handlePhotoChange(input) {
   reader.readAsDataURL(file);
 }
 
+// Validasi tanggal lahir sesuai kalender
+function isValidCalendarDate(year, month, day) {
+  const y = parseInt(year, 10);
+  const m = parseInt(month, 10);
+  const d = parseInt(day, 10);
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return false;
+
+  const today = new Date();
+  if (y < 1950 || y > today.getFullYear() || m < 1 || m > 12 || d < 1 || d > 31) {
+    return false;
+  }
+
+  const dt = new Date(y, m - 1, d);
+  return (
+    dt.getFullYear() === y &&
+    dt.getMonth() === m - 1 &&
+    dt.getDate() === d &&
+    dt <= today
+  );
+}
+
 // Hitung Usia Real-time
 function updateUsia() {
-  const y = parseInt(document.getElementById('tglLahirTahun').value, 10);
-  const m = parseInt(document.getElementById('tglLahirBulan').value, 10);
-  const d = parseInt(document.getElementById('tglLahirTanggal').value, 10);
+  const yRaw = document.getElementById('tglLahirTahun').value.trim();
+  const mRaw = document.getElementById('tglLahirBulan').value.trim();
+  const dRaw = document.getElementById('tglLahirTanggal').value.trim();
   const preview = document.getElementById('usiaPreview');
-  if (!y || !m || !d) {
+
+  if (!yRaw || !mRaw || !dRaw) {
     preview.value = '-';
     return;
   }
+
+  if (!isValidCalendarDate(yRaw, mRaw, dRaw)) {
+    preview.value = 'Tanggal tidak valid';
+    return;
+  }
+
+  const y = parseInt(yRaw, 10);
+  const m = parseInt(mRaw, 10);
+  const d = parseInt(dRaw, 10);
   const today = new Date();
   let age = today.getFullYear() - y;
   const md = (today.getMonth() + 1) - m;
@@ -222,6 +266,7 @@ function removeRow(btn, containerId, btnId, maxRows, rowSelector) {
   const selector = rowSelector || '.dynamic-row';
   btn.closest(selector).remove();
   updateAddButton(containerId, btnId, maxRows, selector);
+  scheduleAutoSave();
 }
 
 function updateAddButton(containerId, btnId, maxRows, rowSelector) {
@@ -451,6 +496,7 @@ function collectFormData() {
   const alamatLengkap = kodePosRaw ? `${alamatRaw}, Kode Pos ${kodePosRaw}` : alamatRaw;
 
   return {
+    accessToken: document.getElementById('accessToken').value.trim(),
     tglBuatTahun: accessDate.getFullYear(),
     tglBuatBulan: accessDate.getMonth() + 1,
     tglBuatTanggal: accessDate.getDate(),
@@ -798,14 +844,6 @@ function renderPdfResult(res) {
     dlBtn.href = pdfObjectUrl;
     dlBtn.download = res.pdfName || 'CV.pdf';
   }
-
-  const driveBtn = document.getElementById('openDrivePdfBtn');
-  if (res.pdfUrl) {
-    driveBtn.href = res.pdfUrl;
-    driveBtn.classList.remove('hidden');
-  } else {
-    driveBtn.classList.add('hidden');
-  }
 }
 
 // --- STEP AKHIR FORM -> MASUK KE HALAMAN PREVIEW DATA ---
@@ -872,6 +910,7 @@ async function confirmSendCV() {
       throw new Error((res && res.message) ? res.message : 'Gagal mengirim data. Silakan coba lagi.');
     }
 
+    clearFormDraft();
     document.getElementById('previewView').classList.add('hidden');
     document.getElementById('successMeta').textContent = `File dibuat: ${res.pdfName}`;
     renderPdfResult(res);
@@ -915,6 +954,235 @@ function hideError() {
   document.body.style.overflow = '';
 }
 
+function resetConditionalGroups() {
+  toggleGroup('pasporAda', ['pasporNo', 'pasporExp']);
+  toggleGroup('temanJepangAda', ['temanJepangDetail']);
+  toggleGroup('operasiAda', ['operasiDetail']);
+  toggleGroup('kronisAda', ['kronisDetail']);
+  toggleGroup('kriminalAda', ['kriminalDetail']);
+  handleKacamataChange();
+}
+
+function resetDynamicContainers() {
+  const lpkContainer = document.getElementById('lpkContainer');
+  lpkContainer.innerHTML = '';
+  addLpkRow();
+
+  const pendRows = document.querySelectorAll('#pendidikanContainer .pend-row');
+  for (let i = pendRows.length - 1; i >= 3; i--) {
+    pendRows[i].remove();
+  }
+  updateAddButton('pendidikanContainer', 'btnAddPendidikan', 5, '.pend-row');
+
+  const lisensiContainer = document.getElementById('lisensiContainer');
+  lisensiContainer.innerHTML = '';
+  addLisensiRow();
+
+  const pekerjaanContainer = document.getElementById('pekerjaanContainer');
+  pekerjaanContainer.innerHTML = '';
+  addPekerjaanRow();
+
+  const keluargaContainer = document.getElementById('keluargaContainer');
+  keluargaContainer.innerHTML = '';
+  addKeluargaRow();
+}
+
+// --- AUTO-SAVE DRAFT KE LOCALSTORAGE (Tanpa pas foto & accessToken) ---
+const DRAFT_SCALAR_IDS = [
+  'namaLengkap', 'namaKatakana', 'tglLahirTahun', 'tglLahirBulan', 'tglLahirTanggal',
+  'tempatLahir', 'tinggiBadan', 'beratBadan', 'ukuranSepatu', 'golonganDarah',
+  'jenisKelamin', 'merokok', 'alkohol', 'statusPernikahan', 'agama', 'pernahKeJepang',
+  'alamatIndonesia', 'kodePos', 'kontakDarurat', 'noTelpPeserta',
+  'kelebihan', 'kekurangan', 'hobi', 'motivasi',
+  'pasporAda', 'pasporNo', 'pasporExp',
+  'temanJepangAda', 'temanJepangDetail',
+  'operasiAda', 'operasiDetail',
+  'kronisAda', 'kronisDetail',
+  'kacamataAda', 'visusKanan', 'visusKiri',
+  'kriminalAda', 'kriminalDetail'
+];
+
+function saveFormDraft() {
+  try {
+    const scalars = {};
+    DRAFT_SCALAR_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el) scalars[id] = el.value;
+    });
+
+    const draft = {
+      scalars: scalars,
+      lpk: Array.from(document.querySelectorAll('#lpkContainer .dynamic-row')).map(r => ({
+        nama: r.querySelector('.lpk-nama').value,
+        thnMulai: r.querySelector('.lpk-thn-mulai').value,
+        blnMulai: r.querySelector('.lpk-bln-mulai').value,
+        thnSelesai: r.querySelector('.lpk-thn-selesai').value,
+        blnSelesai: r.querySelector('.lpk-bln-selesai').value
+      })),
+      pendidikan: Array.from(document.querySelectorAll('#pendidikanContainer .pend-row')).map(r => ({
+        sekolah: r.querySelector('.pend-sekolah').value,
+        jenjang: r.querySelector('.pend-jenjang').value,
+        thnMasuk: r.querySelector('.pend-thn-masuk').value,
+        blnMasuk: r.querySelector('.pend-bln-masuk').value,
+        thnLulus: r.querySelector('.pend-thn-lulus').value,
+        blnLulus: r.querySelector('.pend-bln-lulus').value,
+        jurusan: r.querySelector('.pend-jurusan').value
+      })),
+      lisensi: Array.from(document.querySelectorAll('#lisensiContainer .dynamic-row')).map(r => ({
+        nama: r.querySelector('.lis-nama').value,
+        tahun: r.querySelector('.lis-tahun').value,
+        bulan: r.querySelector('.lis-bulan').value,
+        keahlian: r.querySelector('.lis-keahlian').value
+      })),
+      pekerjaan: Array.from(document.querySelectorAll('#pekerjaanContainer .dynamic-row')).map(r => ({
+        perusahaan: r.querySelector('.krj-perusahaan').value,
+        thnMasuk: r.querySelector('.krj-thn-masuk').value,
+        blnMasuk: r.querySelector('.krj-bln-masuk').value,
+        thnKeluar: r.querySelector('.krj-thn-keluar').value,
+        blnKeluar: r.querySelector('.krj-bln-keluar').value,
+        rincian: r.querySelector('.krj-rincian').value
+      })),
+      keluarga: Array.from(document.querySelectorAll('#keluargaContainer .dynamic-row')).map(r => ({
+        hubungan: r.querySelector('.kel-hubungan').value,
+        nama: r.querySelector('.kel-nama').value,
+        usia: r.querySelector('.kel-usia').value,
+        pekerjaan: r.querySelector('.kel-pekerjaan').value
+      }))
+    };
+
+    localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+  } catch (err) {
+    // Abaikan jika storage tidak tersedia atau penuh
+  }
+}
+
+function scheduleAutoSave() {
+  if (draftSaveTimer) clearTimeout(draftSaveTimer);
+  draftSaveTimer = setTimeout(saveFormDraft, 250);
+}
+
+function clearFormDraft() {
+  if (draftSaveTimer) {
+    clearTimeout(draftSaveTimer);
+    draftSaveTimer = null;
+  }
+  try {
+    localStorage.removeItem(DRAFT_STORAGE_KEY);
+  } catch (err) {
+    // Abaikan jika storage tidak tersedia
+  }
+}
+
+function bindAutoSaveListeners() {
+  const form = document.getElementById('cvForm');
+  if (!form) return;
+  form.addEventListener('input', (e) => {
+    if (e.target && (e.target.id === 'pasFoto' || e.target.id === 'accessToken')) return;
+    scheduleAutoSave();
+  });
+  form.addEventListener('change', (e) => {
+    if (e.target && (e.target.id === 'pasFoto' || e.target.id === 'accessToken')) return;
+    saveFormDraft();
+  });
+}
+
+function restoreArrayRows(containerId, rowSelector, items, addFn, maxRows, fillRowFn) {
+  const list = Array.isArray(items) && items.length > 0 ? items : [{}];
+  const container = document.getElementById(containerId);
+  if (containerId !== 'pendidikanContainer') {
+    container.innerHTML = '';
+    for (let i = 0; i < Math.min(list.length, maxRows); i++) {
+      addFn();
+    }
+  } else {
+    const existing = container.querySelectorAll(rowSelector);
+    for (let i = existing.length - 1; i >= 3; i--) {
+      existing[i].remove();
+    }
+    const targetCount = Math.min(Math.max(list.length, 3), maxRows);
+    for (let i = 3; i < targetCount; i++) {
+      addFn();
+    }
+  }
+
+  const rows = container.querySelectorAll(rowSelector);
+  rows.forEach((row, idx) => {
+    if (list[idx]) fillRowFn(row, list[idx]);
+  });
+}
+
+function restoreFormDraft() {
+  resetDynamicContainers();
+
+  let draft = null;
+  try {
+    const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+    if (raw) draft = JSON.parse(raw);
+  } catch (err) {
+    draft = null;
+  }
+
+  if (!draft || typeof draft !== 'object') {
+    resetConditionalGroups();
+    updateUsia();
+    return;
+  }
+
+  if (draft.scalars && typeof draft.scalars === 'object') {
+    DRAFT_SCALAR_IDS.forEach(id => {
+      const el = document.getElementById(id);
+      if (el && draft.scalars[id] !== undefined) {
+        el.value = draft.scalars[id];
+      }
+    });
+  }
+
+  restoreArrayRows('lpkContainer', '.dynamic-row', draft.lpk, addLpkRow, 2, (r, item) => {
+    r.querySelector('.lpk-nama').value = item.nama || '';
+    r.querySelector('.lpk-thn-mulai').value = item.thnMulai || '';
+    r.querySelector('.lpk-bln-mulai').value = item.blnMulai || '';
+    r.querySelector('.lpk-thn-selesai').value = item.thnSelesai || '';
+    r.querySelector('.lpk-bln-selesai').value = item.blnSelesai || '';
+  });
+
+  restoreArrayRows('pendidikanContainer', '.pend-row', draft.pendidikan, addPendidikanRow, 5, (r, item) => {
+    r.querySelector('.pend-sekolah').value = item.sekolah || '';
+    if (item.jenjang) r.querySelector('.pend-jenjang').value = item.jenjang;
+    r.querySelector('.pend-thn-masuk').value = item.thnMasuk || '';
+    r.querySelector('.pend-bln-masuk').value = item.blnMasuk || '';
+    r.querySelector('.pend-thn-lulus').value = item.thnLulus || '';
+    r.querySelector('.pend-bln-lulus').value = item.blnLulus || '';
+    r.querySelector('.pend-jurusan').value = item.jurusan || '';
+  });
+  updateAddButton('pendidikanContainer', 'btnAddPendidikan', 5, '.pend-row');
+
+  restoreArrayRows('lisensiContainer', '.dynamic-row', draft.lisensi, addLisensiRow, 2, (r, item) => {
+    r.querySelector('.lis-nama').value = item.nama || '';
+    r.querySelector('.lis-tahun').value = item.tahun || '';
+    r.querySelector('.lis-bulan').value = item.bulan || '';
+    r.querySelector('.lis-keahlian').value = item.keahlian || '';
+  });
+
+  restoreArrayRows('pekerjaanContainer', '.dynamic-row', draft.pekerjaan, addPekerjaanRow, 5, (r, item) => {
+    r.querySelector('.krj-perusahaan').value = item.perusahaan || '';
+    r.querySelector('.krj-thn-masuk').value = item.thnMasuk || '';
+    r.querySelector('.krj-bln-masuk').value = item.blnMasuk || '';
+    r.querySelector('.krj-thn-keluar').value = item.thnKeluar || '';
+    r.querySelector('.krj-bln-keluar').value = item.blnKeluar || '';
+    r.querySelector('.krj-rincian').value = item.rincian || '';
+  });
+
+  restoreArrayRows('keluargaContainer', '.dynamic-row', draft.keluarga, addKeluargaRow, 6, (r, item) => {
+    if (item.hubungan) r.querySelector('.kel-hubungan').value = item.hubungan;
+    r.querySelector('.kel-nama').value = item.nama || '';
+    r.querySelector('.kel-usia').value = item.usia || '';
+    r.querySelector('.kel-pekerjaan').value = item.pekerjaan || '';
+  });
+
+  resetConditionalGroups();
+  updateUsia();
+}
+
 function resetFormPage() {
   if (pdfObjectUrl) {
     URL.revokeObjectURL(pdfObjectUrl);
@@ -925,13 +1193,18 @@ function resetFormPage() {
   previousSnapshot = null;
   document.getElementById('pdfPreviewFrame').src = '';
   document.getElementById('cvForm').reset();
-  handleKacamataChange();
+  resetDynamicContainers();
+  resetConditionalGroups();
   photoBase64 = '';
   photoMimeType = '';
   photoDataUrl = '';
+  document.getElementById('pasFoto').value = '';
+  document.getElementById('photoError').classList.add('hidden');
+  document.getElementById('photoPreviewImg').src = '';
   document.getElementById('photoPreviewImg').classList.add('hidden');
   document.getElementById('photoPlaceholder').classList.remove('hidden');
   document.getElementById('usiaPreview').value = '-';
+  clearFormDraft();
   document.getElementById('successView').classList.add('hidden');
   document.getElementById('previewView').classList.add('hidden');
   document.getElementById('cvForm').classList.remove('hidden');

@@ -65,10 +65,6 @@
           </svg>
           Download Hasil PDF
         </a>
-        <a id="openDrivePdfBtn" href="#" target="_blank" rel="noopener noreferrer"
-          class="btn-secondary text-sm">
-          Buka di Google Drive
-        </a>
         <button type="button" onclick="resetFormPage()" class="btn-primary text-sm">
           Isi Formulir Baru
         </button>
@@ -200,6 +196,16 @@
           </h2>
         </div>
 
+        <!-- Kode Akses LPK / SO -->
+        <div class="mb-4 p-3.5 sub-card">
+          <label for="accessToken" class="form-label">Kode Akses LPK / SO *</label>
+          <input type="password" id="accessToken" class="form-input" autocomplete="off"
+            placeholder="Masukkan kode akses yang diberikan oleh tim LPK / SO" required />
+          <p class="text-[11px] text-slate-500 mt-1.5">
+            Kode akses diperlukan untuk verifikasi pengiriman data CV ke server.
+          </p>
+        </div>
+
         <!-- Upload Pas Foto -->
         <div class="mb-5 p-4 sub-card flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
           <div class="flex flex-col items-center shrink-0">
@@ -244,7 +250,7 @@
           <div class="sm:col-span-2 grid grid-cols-2 sm:grid-cols-5 gap-2.5 sm:gap-3">
             <div>
               <label class="form-label">Thn Lahir *</label>
-              <input type="number" id="tglLahirTahun" min="1970" max="2015" class="form-input" placeholder="2002"
+              <input type="number" id="tglLahirTahun" min="1950" max="2015" class="form-input" placeholder="2002"
                 oninput="updateUsia()" required />
             </div>
             <div>
