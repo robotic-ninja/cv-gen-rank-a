@@ -31,9 +31,9 @@
           </p>
         </div>
       </div>
-      <span class="brand-badge hidden sm:inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full shrink-0">
+      <span class="brand-badge inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-bold px-2.5 sm:px-3 py-1 rounded-full shrink-0">
         <span class="w-2 h-2 rounded-full bg-[#0094d9]"></span>
-        Beta V.1.0.2
+        Beta V.1.0.3
       </span>
     </div>
   </header>
@@ -132,15 +132,40 @@
       </div>
     </div>
 
-    <!-- Alert Error -->
-    <div id="errorAlert"
-      class="hidden mb-4 bg-red-50 border border-red-300 text-red-800 px-4 py-3 rounded-xl text-xs sm:text-sm flex items-start gap-2.5 shadow-sm">
-      <svg class="w-5 h-5 text-red-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" stroke-width="2"
-        viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round"
-          d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
-      </svg>
-      <span id="errorMessage">Terjadi kesalahan.</span>
+    <!-- Pop-up Error Modal -->
+    <div id="errorAlert" role="alertdialog" aria-modal="true" aria-labelledby="errorModalTitle"
+      class="hidden fixed inset-0 z-50 error-modal-backdrop flex items-center justify-center p-4"
+      onclick="if (event.target === this) hideError()">
+      <div class="error-modal-card bg-white border border-red-200 rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                d="M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
+            </svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <h3 id="errorModalTitle" class="text-base font-bold text-[#201e1e]">Terjadi Kesalahan</h3>
+              <button type="button" onclick="hideError()" aria-label="Tutup"
+                class="text-slate-400 hover:text-slate-600 rounded-lg p-1 transition cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <p id="errorMessage" class="text-xs sm:text-sm text-slate-600 mt-1.5 leading-relaxed break-words">
+              Terjadi kesalahan.
+            </p>
+          </div>
+        </div>
+        <div class="mt-5 flex justify-end">
+          <button type="button" id="btnCloseError" onclick="hideError()"
+            class="w-full sm:w-auto bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-bold px-5 py-2.5 rounded-xl transition cursor-pointer">
+            Mengerti
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- FORMULIR UTAMA (PER SECTION) -->
@@ -426,7 +451,7 @@
 
       <!-- BAGIAN 3: RIWAYAT PENDIDIKAN -->
       <section class="form-step hidden section-card p-4 sm:p-6" data-step="3" data-title="Riwayat Pendidikan (学歴)">
-        <div class="section-heading">
+        <div class="section-heading mb-3">
           <h2 class="section-title">
             <span class="section-num">3</span>
             <span>Riwayat Pendidikan <span class="font-medium text-slate-500 text-xs sm:text-sm">(Wajib SD, SMP, SMA/SMK • Maks. 5)</span></span>
@@ -434,6 +459,9 @@
           <button type="button" id="btnAddPendidikan" onclick="addPendidikanRow()" class="btn-add-row">
             + Tambah (D3/S1)
           </button>
+        </div>
+        <div class="tooltip-note mb-4">
+          <strong>Catatan:</strong> Klik tombol <strong>+ Tambah (D3/S1)</strong> di atas jika bagian riwayat pendidikan kurang, contoh: universitas, pindah sekolah, dll. (Maks. 5 baris).
         </div>
 
         <div id="pendidikanContainer" class="space-y-3">
@@ -564,7 +592,7 @@
       <!-- BAGIAN 4: LISENSI / KUALIFIKASI -->
       <section class="form-step hidden section-card p-4 sm:p-6" data-step="4"
         data-title="Lisensi / Kualifikasi & Keahlian (資格・特技)">
-        <div class="section-heading">
+        <div class="section-heading mb-3">
           <h2 class="section-title">
             <span class="section-num">4</span>
             <span>Lisensi / Kualifikasi & Keahlian <span class="font-medium text-slate-500 text-xs sm:text-sm">(Maks. 2)</span></span>
@@ -572,6 +600,9 @@
           <button type="button" id="btnAddLisensi" onclick="addLisensiRow()" class="btn-add-row">
             + Tambah Baris
           </button>
+        </div>
+        <div class="tooltip-note mb-4">
+          <strong>Catatan:</strong> Klik tombol <strong>+ Tambah Baris</strong> di atas jika memiliki lebih dari 1 lisensi/sertifikat keahlian (contoh: SIM A/C, JLPT, sertifikat las, dll. • Maks. 2 baris). Kosongkan jika tidak memiliki lisensi.
         </div>
         <div id="lisensiContainer" class="space-y-3"></div>
 
@@ -597,9 +628,7 @@
           </button>
         </div>
         <div class="tooltip-note mb-4">
-          <strong>Tips Rincian Kerja (仕事内容):</strong> Jelaskan tugas secara spesifik (misal: <em>"Operator mesin bubut
-            CNC & pengecekan dimensi dengan jangka sorong"</em>), jangan hanya menulis <em>"Operator Produksi"</em> atau
-          <em>"Staff"</em>. Kosongkan jika belum pernah bekerja.
+          <strong>Catatan & Tips Rincian Kerja (仕事内容):</strong> Klik tombol <strong>+ Tambah Baris</strong> di atas jika pengalaman kerja lebih dari 1 perusahaan (maks. 5 baris). Jelaskan tugas secara spesifik (misal: <em>"Operator mesin bubut CNC & pengecekan dimensi dengan jangka sorong"</em>), jangan hanya menulis <em>"Operator Produksi"</em> atau <em>"Staff"</em>. Kosongkan jika belum pernah bekerja.
         </div>
         <div id="pekerjaanContainer" class="space-y-3"></div>
 
@@ -615,7 +644,7 @@
 
       <!-- BAGIAN 6: SUSUNAN KELUARGA -->
       <section class="form-step hidden section-card p-4 sm:p-6" data-step="6" data-title="Susunan Keluarga (家族構成)">
-        <div class="section-heading">
+        <div class="section-heading mb-3">
           <h2 class="section-title">
             <span class="section-num">6</span>
             <span>Susunan Keluarga <span class="font-medium text-slate-500 text-xs sm:text-sm">(家族構成 • Maks. 6)</span></span>
@@ -623,6 +652,9 @@
           <button type="button" id="btnAddKeluarga" onclick="addKeluargaRow()" class="btn-add-row">
             + Tambah Baris
           </button>
+        </div>
+        <div class="tooltip-note mb-4">
+          <strong>Catatan:</strong> Klik tombol <strong>+ Tambah Baris</strong> di atas untuk menambahkan anggota keluarga lainnya (Ayah, Ibu, Kakak, Adik, Suami/Istri, atau Anak • Maks. 6 baris).
         </div>
         <div id="keluargaContainer" class="space-y-3"></div>
 

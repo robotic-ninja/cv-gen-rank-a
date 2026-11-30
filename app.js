@@ -25,6 +25,15 @@ document.addEventListener('DOMContentLoaded', () => {
   showStep(1);
 });
 
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const modal = document.getElementById('errorAlert');
+    if (modal && !modal.classList.contains('hidden')) {
+      hideError();
+    }
+  }
+});
+
 // --- NAVIGASI PER SECTION ---
 function showStep(step) {
   currentStep = step;
@@ -67,7 +76,6 @@ function validateStep(step) {
     errEl.textContent = 'Pas foto wajib diunggah (JPG/PNG).';
     errEl.classList.remove('hidden');
     showError('Silakan unggah pas foto terlebih dahulu (JPG/PNG).');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
     return false;
   }
 
@@ -835,7 +843,6 @@ async function confirmSendCV() {
 
   if (!GAS_WEBAPP_URL || GAS_WEBAPP_URL === 'GANTI_DENGAN_URL_EXEC_ANDA') {
     showError('URL Web App Google Apps Script (GAS_WEBAPP_URL) belum dikonfigurasi.');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
 
@@ -872,7 +879,6 @@ async function confirmSendCV() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (err) {
     showError(err && err.message ? err.message : 'Gagal mengirim data. Silakan coba lagi.');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   } finally {
     setLoading(false);
   }
@@ -895,12 +901,18 @@ function setLoading(isLoading) {
 }
 
 function showError(msg) {
+  const modal = document.getElementById('errorAlert');
   document.getElementById('errorMessage').textContent = msg;
-  document.getElementById('errorAlert').classList.remove('hidden');
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  const closeBtn = document.getElementById('btnCloseError');
+  if (closeBtn) closeBtn.focus();
 }
 
 function hideError() {
-  document.getElementById('errorAlert').classList.add('hidden');
+  const modal = document.getElementById('errorAlert');
+  modal.classList.add('hidden');
+  document.body.style.overflow = '';
 }
 
 function resetFormPage() {
